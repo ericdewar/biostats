@@ -1,0 +1,16 @@
+﻿name,species,order,total_sleep,rem_sleep,awake_time,brain_mass_g,body_mass_kg
+Cow,Bos taurus,Artiodactyla,4.0,0.7,20.00,423.00,600.000
+Giraffe,Giraffa camelopardalis,Artiodactyla,1.9,0.4,22.10,,899.995
+Goat,Capri hircus,Artiodactyla,5.3,0.6,18.70,115.00,33.500
+Pig,Sus scrofa,Artiodactyla,9.1,2.4,14.90,180.00,86.250
+Roe deer,Capreolus capreolus,Artiodactyla,3.0,,21.00,98.20,14.800
+Sheep,Ovis aries,Artiodactyla,3.8,0.6,20.20,175.00,55.500
+Arctic fox,Alopex lagopus,Carnivora,12.5,,11.50,44.50,3.380
+Cheetah,Acinomyx jubatus,Carnivora,12.1,,11.90,,50.000
+Dog,Canis familiaris,Carnivora,10.1,2.9,13.90,70.00,14.000
+Domestic cat,Felis catus,Carnivora,12.5,3.2,11.50,25.60,3.300
+Genet,unidentified species,Carnivora,6.3,1.3,17.70,17.50,2.000
+Jaguar,Panthera onca,Carnivora,10.4,,13.60,157.00,100.000
+Lion,Panthera leo,Carnivora,13.5,,10.50,,161.499
+Red fox,Vulpes vulpes,Carnivora,9.8,2.4,14.20,50.40,4.230
+Tiger,Panthera tigris ,Carnivora,15.8,,8.20,,162.564
