@@ -1,0 +1,72 @@
+---
+title: "Sample size calculations"
+format: html
+editor: visual
+---
+
+# Calculating needed sample size for studies
+
+This short tutorial will cover a couple of basics, but you should take some time [working through sections 23.1-23.5 in this online text](https://bookdown.org/pdr_higgins/rmrwr/sample-size-calculations-with-pwr.html).
+
+## Example using the "Freshman 15" example
+
+```{r}
+# bring in dataset
+frosh <- read.csv(url("https://www.dropbox.com/s/emerssvl2w7gkog/frosh.csv?dl=1"))
+
+# calculate a difference column
+frosh$difference <- frosh$april-frosh$sept
+
+# set up a t test to see if the difference is more than 15 lbs 
+   ## BUT I'm using the two-tailed construction so that we can calculate the 95% CI
+t.test(frosh$difference, mu = 15) 
+
+```
+
+```{r}
+(5.251557 - 1.794597)/2 # calculate the half-width of the 95% CI
+
+sd(frosh$difference)    # get the sample SD
+```
+
+## Calculating sample size and power for one-sample and paired t tests
+
+```{r}
+# load the pwr package
+library(pwr)
+
+delta <- 1.72848 # half-width of the CI: a difference in means that would be meaningful 
+sigma <- 6.975644 # the (estimated) SD of the sample 
+d <- delta/sigma
+
+pwr.t.test(d=d, sig.level=.05, power = .90)
+
+
+```
+
+This tells us that if we really wanted to get the difference that we were looking for, we would need to have about 344 subjects in our study.
+
+::: callout-tip
+I would always round up to the next whole number despite the usual rounding rules.
+:::
+
+------------------------------------------------------------------------
+
+## Calculating sample size and power for two-sample t tests
+
+::: callout-note
+Note that for this setup EITHER one of the sample sizes or the significance level or the power has to be stated as NULL to let the other parts of the equation move
+:::
+
+```{r}
+delta <- 3   # half-width of the CI: a difference in means that would be meaningful 
+sigma <- 28.4      # the (estimated) variance of the sample 
+d <- delta/sigma   # or can fix to a desired difference
+
+pwr.t2n.test(d=0.5, sig.level= 0.05, n1=28, n2=35, power = 0.8, alternative = "greater") # one-tailed
+
+# You will get an error if you run this as is. 
+    # change one of the components to NULL to make it go
+```
+
+[There is more in the chapter online](https://bookdown.org/pdr_higgins/rmrwr/sample-size-calculations-with-pwr.html).

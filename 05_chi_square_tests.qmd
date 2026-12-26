@@ -1,0 +1,216 @@
+---
+title: "Chi-square tests"
+author: "Eric W. Dewar"
+format: html
+editor: visual
+---
+
+## Chi-square tests
+
+**Chi-square tests** are used to compare relationships between variables measured at the nominal scale. These tests look for differences among frequencies or departures from expected frequencies.
+
+The test algorithm might be familiar for people who have taken genetics:
+
+$$\chi^2 = \sum {\frac{(observed-expected)^2}{expected}}$$
+
+This test has to include its degrees of freedom, which is related to the number of categories included:\
+DF = \# categories – 1 – the number of parameters estimated by the data (in most cases this will be 0).
+
+The assumptions of this test are:
+
+1.  Observations are taken at the nominal scale. Categories of the nominal scale are represented as mutually exclusive.
+
+2.  Observations are independent of one another.
+
+3.  No category has an expected frequency of less than 1, or if there are lots of categories, not more than 20% of the categories can have an expected frequency \< 5.\
+
+### Goodness-of-fit tests
+
+We can use chi-square to see if a set of observations fit our expectations. R does this calculation be comparing the observed values with the expected frequencies (proportions) that we designate.
+
+Let's say that we were looking at the distribution of flower coloration that is controlled by a single gene. Mendelian genes show their phenotype in characteristic ratios after a dihybrid cross, with 75% dominant phenotype vs. 24% recessive phenotype. In a garden plot, we counted 100 flowers and found plants with 84 yellow petals and 16 plants with white. Can we determine if these follow expected Mendelian ratios at a confidence level of $\alpha$ = 0.05?
+
+**H~0~**: Ratio of yellow to white is 3 : 1\
+**H~a~**: Ratio of yellow to white is not 3 : 1
+
+In base R we use the `chisq.test` function:
+
+```{r}
+# make a vector of observed *values*
+obs <- c(84, 16)  
+
+# make a vector of expected *proportions*
+#   NOTE: A fractional format will always work, but R will choke if the proportions don't add up to 1.0 exactly
+
+exp <- c(3/4, 1/4)
+
+# do the test
+chisq.test(x = obs, p = exp)
+```
+
+This **test statistic** (the value for chi-square) results in a P-value of 0.038, which is smaller than our 0.05 level, so we would reject the null hypothesis that the flowers have a 3 : 1 color ratio. Based on this, we conclude that the gene that controls flower color is not a Mendelian one.
+
+------------------------------------------------------------------------
+
+### Goodness-of-association tests (or contingency analysis)
+
+Another use of chi-square is to see if disproportionate relationships exist between a category variable and a grouping variable. The tables that result are called contingency tables: they show how the values of one variable depend on another variable when both are categorical variables. These could be either nominal or ordinal-scale variables.
+
+Consider this example about the feeding patterns of birds that hunt California killifish. The fish can be infected by a parasite that affects their behavior, so they swim closer to the surface. This change in the fish brain actually helps the parasite complete its life cycle in the bird. For these data,
+
+**H~0~**: There is no relationship between whether a fish is eaten and how strongly it has been parasitized.\
+**H~a~**: Lesion severity depends on age.
+
+```{r}
+killifish <- read.csv("https://whitlockschluter3e.zoology.ubc.ca/Data/chapter09/chap09e4WormGetsBird.csv")
+
+# make grouping variables into factors to reflect severity
+killifish$infection <- factor(killifish$infection, 
+                      levels = c("uninfected", "lightly", "highly"))
+
+# make those data a table
+killifish_table <- table(killifish$fate, killifish$infection)
+
+# and add the marginal totals on the table and view it
+addmargins(killifish_table)
+```
+
+```{r}
+# If you want a mosaic plot of these data
+mosaicplot( t(killifish_table), col = c("green4", "yellow2", "red"), 
+ cex.axis = 1, main = "", las = 2,
+ sub = "Severity of infection", ylab = "Fate of fish")
+```
+
+```{r}
+# do the test of association
+chisq.test(killifish$fate, killifish$infection, correct = FALSE)
+```
+
+In this case, the P-value of 10^-16^ is *way* smaller than our confidence level of 0.05, so we reject the null hypothesis. More infected fish are more likely to be caught and eaten by their predators.
+
+Sometimes we want to use intermediate parts of the calculation for later. We can do that by making it an object and then have R extract pieces.
+
+```{r}
+# if you want to use the values of the test for later, make it an object
+k <- chisq.test(killifish$fate, killifish$infection, correct = FALSE)
+```
+
+For example, we can see which observations are differing the most from the expected values by seeing the **residuals**, which represent the error between a given cell and the overall proportion. Residuals will be near 0 if the cell behaved as expected. A large positive residual means more observations were in that cell than expected, and a large negative residual means fewer did.
+
+```{r}
+k$residuals # raw residuals
+```
+
+```{r}
+k$stdres # standardized residuals: values > 2 are significant
+```
+
+The biggest absolute values away from 0 are having the biggest effect on the significance test. All of these values are pretty far from their expectations of equal distribution due to no association.\
+
+### 2 x 2 tables and Fisher's exact test
+
+Sometimes we have contingency tables that have only two rows and two columns. We can sometimes use the usual goodness-of-association test but it's usually preferable to use **Fisher's exact test**, which compares outcomes to expected probabilities (like chi-square does) but using a different test statistic called the **odds ratio**.
+
+::: callout-important
+Fisher's exact test is [preferred]{.underline} when you have a 2 x 2 table, especially whe one of the cells has a predicted value of \< 5, or if your whole sample is \< 30 observations.
+:::
+
+Consider an example. Researchers studied the feeding behavior of vampire bats in Costa Rica. The bats seemed to prefer cows to bulls for extracting meals, and the researchers thought that they might be responding to a pheromone given off when the females around the time of ovulation. Bulls can sense when females are in estrous (or "in heat") so maybe bats can too?
+
+**H~0~**: There is no association between estrous status of cows and bites by vampire bats.\
+**H~a~**: An association exists between estrous status of cows and bites by vampire bats.
+
+Use $\alpha$ = 0.05
+
+```{r}
+# bring in the data
+vampire <- read.csv(
+  url("https://whitlockschluter3e.zoology.ubc.ca/Data/chapter09/chap09e5VampireBites.csv"),
+  stringsAsFactors = FALSE)
+```
+
+Make the 2 x 2 contingency table.
+
+```{r}
+vampire_table <- table(vampire$bitten, vampire$estrous)
+vampire_table # report the table
+```
+
+Run the analysis with the Fisher test:
+
+```{r}
+fisher.test(vampire$bitten, vampire$estrous)
+
+v <- fisher.test(vampire$bitten, vampire$estrous)  # save for later
+```
+
+Compare this with the result from a "regular" chi-square test of association. Notice that R gives a warning, because some of the predicted values would be less \< 5. This would conflict with the assumptions of the test.
+
+```{r}
+chisq.test(vampire$bitten, vampire$estrous, correct = FALSE) 
+```
+
+In this case, the results were similar or had the same outcome, but with less obvious data Fisher's test should be more powerful (i.e., better able to reject a correct null hypothesis).
+
+::: callout-important
+See how both tests calculated a P-value of \< 2.2 x 10^-16^? That is not a coincidence. That's the smallest P-value that R calculates. It's sometimes called *machine epsilon*, which I think is the smallest floating-point number that a chip works with.
+:::
+
+------------------------------------------------------------------------
+
+### Cramér's V: how big is the effect?
+
+Sometimes we will be able to reject the null hypothesis just because our sample size is giant. Cramer's V is a statistic that lets us measure the strength of the association between two nominal variables. Chi-square only tells us if the proportions differ.
+
+The values of Cramér's V (also called phi or $\phi_c$ for 2 x 2 tables) range from 0 (no association) to 1 (perfect association, so knowing one variable lets to predict the other 100%). The value is calculated as
+
+$$
+V = \sqrt{\frac{\chi^2}{n (\min(k-1, r-1))}}
+$$
+
+Where $\chi^2$ is the calculated test statistic over *n* the sample size times the smaller of the number of columns or number of rows.
+
+This table shows typical interpretations for some smaller degrees of freedom.
+
+|                    |                  |                   |                  |
+|--------------------|------------------|-------------------|------------------|
+| **DF**             | **Small effect** | **Medium effect** | **Large effect** |
+| **1 (2x2 table)**  | 0.10             | 0.30              | 0.50             |
+| **2 (2x3 or 3x3)** | 0.07             | 0.21              | 0.35             |
+| **3 (2x4 or 4x4)** | 0.06             | 0.17              | 0.29             |
+| **4**              | 0.05             | 0.15              | 0.25             |
+
+For the killifish example above, we had a strong rejection of H~0~. To calculate Cramér's V, do this:
+
+```{r}
+# Pull the pieces from the saved test objects
+chi2 <- as.numeric(k$statistic)  # get the test statistic
+n    <- sum(k$observed)          # add up the observations
+r    <- nrow(killifish_table)    # count the number of rows in the table
+c    <- ncol(killifish_table)    # count the number of columns in the table
+
+
+# Cramer's V
+v_cramer <- sqrt(chi2 / (n * min(r - 1, c - 1)))
+
+v_cramer # reports the value
+round(v_cramer, 3) # also reports the value, but rounded to 3 decimal places
+
+```
+
+In the case of a 2 x 2 table, the equation simplifies. Let's calculate $\phi_c$ for the vampire bat data. Here I'll change the variable names to avoid confusion with the earlier example.
+
+```{r}
+# Cramér's phi (only meaningful for 2x2 tables)
+
+v_chi2 <- as.numeric(v$estimate)      # get the test statistic
+v_n    <- sum(vampire_table)          # add up the observations
+
+phi <- sqrt(v_chi2 / v_n)
+phi           # reports the value
+round(phi, 3) # also reports the value, but rounded to 3 decimal places
+
+```
+
+We find a large effect in both cases, so we can be more confident that the numerical differences we identified are due to real biological effects.

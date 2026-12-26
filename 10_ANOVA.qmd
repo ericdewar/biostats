@@ -1,0 +1,405 @@
+---
+title: "ANOVA"
+author: "Eric W. Dewar"
+format: html
+editor: visual
+---
+
+# Comparing more than two means: ANOVA
+
+We can't just use *t* tests when we want to compare the means of more than two samples. If we tried that, we would find that a regular *t* test ignores the differences in standard errors between combinations of samples. This table shows how it artificially raises the true probability of a Type I error:
+
++-----------------------+-------------------------------------+-------------------------------------+
+|                       |                                     |                                     |
++:=====================:+:===================================:+:===================================:+
+| **number of samples** | **number of pairwise tests needed** | **true** α, if we **start at 0.05** |
++-----------------------+-------------------------------------+-------------------------------------+
+| 2                     | 1                                   | 0.05\                               |
+|                       |                                     | (this is good)                      |
++-----------------------+-------------------------------------+-------------------------------------+
+| 3                     | 3                                   | 0.14                                |
++-----------------------+-------------------------------------+-------------------------------------+
+| 4                     | 6                                   | 0.26                                |
++-----------------------+-------------------------------------+-------------------------------------+
+| 5                     | 10                                  | 0.40                                |
++-----------------------+-------------------------------------+-------------------------------------+
+| 6                     | 15                                  | 0.54                                |
++-----------------------+-------------------------------------+-------------------------------------+
+| 10                    | 45                                  | 0.90\                               |
+|                       |                                     | (this is ridiculous)                |
++-----------------------+-------------------------------------+-------------------------------------+
+
+So, if we had 10 samples, we'd have to do 45 two-sample *t* tests to compare all combinations, and the true probability of rejecting H~0~ would actually be much, *much* lower than our desired level of confidence. I would call that cheating the *t* test, so we need an alternative if we want to compare more than 2 means at the same time.\
+
+## ANOVA
+
+The ANalysis Of VAriance can compare the means of more than two sampled populations in one step. The first design we'll learn is called **one-way or single-factor ANOVA**. This is used when we are want to compare samples that should only vary in one way: their mean. Later we should be able to tackle more complicated designs that have blocking or other factors.
+
+Despite the name, ANOVA tests for differences in *means* while taking the SDs of each sample into account. It tests these hypotheses:
+
+H~0~: μ~1~=μ~2~=...μ~k~ (with *k* being the number of the last sample)\
+H~a~: At least one of these means if different from another
+
+ANOVA's algorithm breaks up the variation of the samples into three sources:
+
+- the **total** variation: the dispersion from the grand mean (of all the observations in all groups)
+
+- the **groups (among)** variation: the difference between each sample mean and the grand mean of all data points included
+
+- the **error (within)** variation: the spread within each sample comparing each observation with its sample mean
+
+![](https://www.dropbox.com/scl/fi/we04jgtp6y7m0d19l8yo0/anova-errors.jpg?rlkey=hff075e28kx80tw682toz63iy&dl=1){fig-align="center"}
+
+From these, we get the mean square errors that are compared for the *F* test.
+
+- **error mean square (MS~e~)**: pooled sample variance within groups
+
+- **group mean square (MS~g~)**: differences among the means of the different groups
+
+\
+If the null hypothesis were true, then MS~groups~ should be about equal to the MS~error~, but if the error between the groups is significantly greater than the error within the groups (based on the *F* table), then there are real differences between at least one mean and at least one of the others.
+
+The variance ratio *F* is *F*=MSgroups/MSerror. For degrees of freedom, MS~groups~ has DF *k –* 1 and MS~error~ has DF *N* – *k*, where *k* is the number of groups and *N* is the total of all observations.
+
+It's traditional to summarize all the calculated values in an ANOVA table, which has these parts:
+
+|  |  |  |  |  |  |
+|----|----|----|----|----|----|
+| **Source of variation** | **Sum of squares** | **DF** | **Mean squares** | ***F*** | ***P*** |
+| **Groups (treatment)** | SS~groups~ | *k* – 1 | SS~g~/DF | MS~g~/MS~e~ |  |
+| **Error** | SS~error~ | *N – k* | SS~e~/DF |  |  |
+| **Total** | =SS~e~ + SS~g~ |  |  |  |  |
+
+If we do reject H~0~, then we know that at least one mean is significantly different from the rest, **but we don't know which one(s) are significantly different from the others yet**. If we reject H~0~, then we do pairwise (also called multiple) comparisons to find out where the differences lie. If we fail to reject H~0~, then we can stop because the sampled populations are not significantly different and the pairwise tests would show that too.
+
+Parametric ANOVA has assumptions like every test, and they look like the assumptions of a two-sample *t* test: each treatment group must be normally-distributed and the groups should have similar variances and that there are no outliers.
+
+::: callout-important
+## Workflow for a one-way ANOVA
+
+The way that we test for differences in mean among 3 or more groups works like this:
+
+1.  Formulate a question
+
+    A. Recommend also plotting the data and calculating summary statistics at this point
+
+2.  State null and alternative hypotheses for the omnibus test (which is what we call the overall ANOVA to see if at least one of the treatments has a different mean). The null hypothesis is that all of the means are equal; the alternative is that at least one mean is different.
+
+3.  Check the assumptions for the omnibus test. If it fails these, either try to transform the data to see if that fixes things or use the nonparametric equivalent. ANOVA's assumptions are:
+
+    A. normal distribution of each treatment (test using the Shapiro-Wilk test)
+
+    B. equal variances among all treatment groups (test using Levene's test)
+
+    C. no outliers that could distort the group means (test in `rstatix` with `identify_outliers`)
+
+4.  Run the omnibus test: calculate the linear model then run the ANOVA or use the Kruskal-Wallace test if any of the assumptions are not upheld.
+
+5.  If the result is not significant, then all the means are similar and that's the end. If you reject the null, continue to step 6.
+
+6.  Run a pairwise test to see where the differences are then report the results.
+:::
+
+\
+
+------------------------------------------------------------------------
+
+### Example of doing ANOVA in R
+
+Consider this example 30 mice fed different diets (Control, Junk food, and Health food) to compare the differences in their weight gains. Our hypotheses would be:
+
+H~0~: Weight gain is the same in all groups (μ~control~ = μ~junk~ = μ~health~)\
+H~a~: At least one of these means if different from another
+
+We'll use $\alpha$ = 0.05 as usual.
+
+```{r}
+# Bring in the data 
+diets <- read.csv(url("https://github.com/ericdewar/biostats/raw/refs/heads/master/diets.csv"))
+
+# Let's use rstatix to generate a summary table and check assumptions
+library(rstatix)
+diets %>%                               # take the diet data frame we made and then
+  group_by(group) %>%                   # group them by their diet group and then
+  get_summary_stats(type = "mean_sd")   # get the mean and standard deviation of each
+
+# and check for normality for each group
+diets %>%                               
+  group_by(group) %>%                   
+  shapiro_test(mass)                    
+
+# and then Levene's test to check for equality of variances across all samples
+## the syntax is a little different here
+## the warning just means that it treated the nominal groupings as factors
+diets %>%                        
+  levene_test(mass ~ group)             
+
+# we can also detect outliers. An empty result means that there are none.
+diets %>%                               
+  group_by(group) %>%                   
+  identify_outliers(mass) 
+```
+
+```{r}
+
+# An alternative is to use base R to make one big table with summary stats 
+##  and the results of the group normality tests
+
+# summary stats in base R
+mean_diets <- tapply(diets$mass, diets$group, mean)
+sdev_diets <- tapply(diets$mass, diets$group, sd)
+n <- tapply(diets$mass, diets$group, length)     # length is the sample size
+
+# do Shapiro-Wilk test for each group
+nor <- diets %>% group_by(group) %>% shapiro_test(mass) 
+# the piping can be all one line if the code is readable
+# we could have used tapply for the Shapiro-Wilk test for this too
+
+# have to use rstatix to test for equal variances because there is no Levene's test in base R
+lev <- diets %>% levene_test(mass ~ group)   
+
+#now make the big summary table from these new objects
+data.frame(n = n, mean = mean_diets, std_dev = sdev_diets, normally_dist = nor$p, equal_var = lev$p)
+```
+
+Inspecting the data, we see that the control group gained a moderate amount of weight, the health food group gained less weight than the control, and the junk food group gained the most weight. The standard deviations aren't too different from one another, but that's hard to visualize from a table alone. Each of the samples has the same sample size, which is what we call having a "balanced" sample. It's not required our groups be balanced, but when we do, the ANOVA has more statistical power. We also see that each group's sample observations are normally distributed.
+
+Let's visualize our observations with a strip chart:
+
+```{r}
+library(tidyverse)
+
+ggplot(diets, aes(group, mass, color = group)) +
+  stat_summary(fun.data = mean_se, geom = "errorbar", width = 0.1, col = "black") +
+  geom_jitter(width=0.1) +
+  labs(x = "Type of feed", y = "Mass (g)") +
+  theme_classic() 
+
+## fun.data tells which functions to run on the data for the error bars
+```
+
+Next we will run the omnibus test to see if at least one of the treatments has a different mean. The first step is to use `lm` to calculate a linear model that predicts the relationships between the groups and then find the *F* statistic for the ANOVA. This will produce the typical ANOVA reporting table for output.
+
+```{r}
+# calculate the linear model for the omnibus test
+diets_ANOVA <- lm(mass ~ group, data = diets) 
+
+# do the NOVA on the linear model object
+anova(diets_ANOVA)
+```
+
+That value for *F* is pretty huge (usually you'll find that *F* \> 4 or so will be significant), and we see that *P* \< 0.001. This allows us to reject H~0~, meaning that at least one of these means is different than another.
+
+::: callout-note
+A linear model can be set up with the general form of Y \~ X (or outcome measure \~ grouping variable)
+
+These two functions below are equivalent, but the first one is preferred for reasons that will become clear later when we want to predict values for linear models.
+
+> `dietsANOVA <- lm(mass ~ group, data = diets)    # preferred`
+>
+> `dietsANOVA <- lm(diets$mass ~ diets$group)`
+:::
+
+If you wanted to know what fraction of the variation is described by the treatment groups, we can use the summary of the linear model to tell us the R^2^ (the value that measures such variation).
+
+```{r}
+diets_ANOVA_summary <- summary(diets_ANOVA)
+
+diets_ANOVA_summary$r.squared
+```
+
+So, about 69% of the variation across all the sample groups is described by the treatments that we applied to each group. We'll work with the full linear model summary later when we work with linear regression.
+
+We rejected the null hypothesis, which is good, but that only tells us that one of the treatment groups has a different mean. Which one is/ones are different? To determine that, we need to do a pairwise test that accounts for the differences in the groups' standard errors. The ANOVA lets us do these pairwise comparisons with appropriate standard errors for each treatment group, and that lets us avoid the "mutliple *t* test problem" from the beginning. The test we will use after a parametric omnibus test is the Tukey HSD test (below).
+
+### Pairwise tests using Tukey's HSD
+
+If we failed to reject the null hypothesis, our job is over—we don't have anything else to do.
+
+If we do reject H~0~, all that tells us is that at least one of those sample means is different than one other sample mean. That's great, but it doesn't really give us the information that we want. Now that we've calculated the MS~e~, we can look for where those differences are without artificially raising our true α.
+
+John Tukey was a well-regarded American statistician. His **Honestly Significant Difference test** earnestly gives you the pairwise comparisons between samples that take the different SEs into account. If you failed to reject H~0~ in the ANOVA, all of the HSD results would be insignificant too. If you did reject H~0~ in the ANOVA, at least one of the sample means will be shown to be different from another one.
+
+There are a few ways to do this. In base R we have to do an `aov` function first.
+
+```{r}
+# do the ANOVA using aov
+diet_AOV <- aov(mass ~ as.factor(group), data = diets)
+
+diet_AOV  # see the output
+```
+
+Now we can do the HSD:
+
+```{r}
+# do the pairwise comparison test in base R
+TukeyHSD(diet_AOV, ordered = FALSE, conf.level = 0.95)
+
+# or use rstatix on the AOV
+tukey_hsd(diet_AOV)
+```
+
+```{r}
+# or we can skip the middleman by using rstatix on the linear model object directly
+tukey_hsd(diets_ANOVA)
+
+# this summary table is really wide for quarto; it reads better in the console
+```
+
+::: callout-note
+Either way we do it, the output from the HSD reports:
+
+- **diff**: the difference in the means between the two groups in each comparison
+
+- **lwr** and **upr** or **conf.low** and **conf.high**: the lower and upper bounds of the confidence interval (by default it's the 95% CI)
+
+- **p adj**: the "adjusted" p values for each comparison
+
+- **p.dj.signif**: symbols to indicate the level of significance
+
+> \*\*\*\* for p ≤ 0.0001\
+> \*\*\* for 0.0001 \< p ≤ 0.001\
+> \*\* for 0.001 \< p ≤ 0.01\
+> \* for 0.01 \< p ≤ 0.05\
+> ns for 0.05 \< p ≤ 1 (not significant)
+:::
+
+Now we can even use `rstatix` and a new related plotting package `ggpubr` to make a publication-quality graphic that presents the results, indicates which groups are significantly different, reports which tests were used and the results. There is also a statistic called the "generalized eta squared" (ges) or $\eta^2$ to indicate the effect size.
+
+```{r}
+library(rstatix)
+#install.packages("ggpubr") # to get it installed
+library(ggpubr)
+
+# sort the treatment group means from low to high
+diets <- diets %>%
+  reorder_levels(group, order = c("Health food", "Control", "Junk food"))
+
+res.aov <- diets %>% anova_test(mass ~ group)
+pwc <- diets %>%
+  tukey_hsd(mass ~ group) %>%
+  add_xy_position(x = "group")
+
+ggboxplot(diets, x = "group", y = "mass",
+          color = "group", palette = c("#568B2B", "sienna", "#454994"),
+          xlab = "Type of Feed", ylab = "Mass (g)") +
+  stat_pvalue_manual(pwc, hide.ns = TRUE) +
+  labs(
+    subtitle = get_test_label(res.aov, detailed = TRUE),
+    caption = get_pwc_label(pwc)
+  )
+```
+
+In this case, we find that all three samples are significantly different from each other, but that won't always be true. Only [one]{.underline} has to be different for you to have rejected the null hypothesis in the first step.
+
+\
+
+------------------------------------------------------------------------
+
+## Nonparametric ANOVA with the Kruskal-Wallace test:
+
+Like all statistical tests, ANOVA has some assumptions:
+
+- random sampling
+
+- variable normally-distributed in all *k* populations that the samples come from
+
+- equal variances in all *k* populations
+
+If our samples fail these assumptions, we can use a rank-order test for this (like the Mann-Whitney-Wilcoxon test was). You will calculate a $\chi^2$ value, using *k* – 1 degrees of freedom. This is a robust test when you have large sample sizes, and it can handle unequal variances if *n* is the same in each sample.
+
+For those same mouse diet data, it looks like this:
+
+```{r}
+# in base R
+kruskal.test(mass ~ group, data = diets)
+
+#in rstatix
+library(rstatix)
+
+# we could reorder based on treatment mean
+diets %>%
+  reorder_levels(group, order = c( "`Junk food`", "Control", "`Health food`"))
+
+diets_Kruskal <- diets %>% kruskal_test(mass ~ group)
+
+diets_Kruskal      # report the result
+
+# and we can see the effect size
+diets %>% kruskal_effsize(mass ~ group)
+```
+
+It's still a very significant result. Now we can do a pairwise test to see where the differences are.
+
+### Pairwise tests using Dunn's test
+
+Following a Kruskal-Wallace test, we would use Dunn's test to look for pairwise differences. Using that same dataset, we do this:
+
+```{r}
+#install.packages("FSA") # install once
+library(FSA) # to to activate its functions
+
+dunnTest(diets$mass ~ diets$group, method="bh") # do pairwise comparisons
+```
+
+Again, all three groups are different from one another.\
+\
+
+------------------------------------------------------------------------
+
+## Optional: Planned comparisons
+
+Tukey's HSD is technically an example of an "unplanned" comparison—we use it only if the omnibus ANOVA finds at least one significant difference among the means. We could also choose to make planned comparisons, when we want to make only a specific comparison between a couple of groups.
+
+I think that we get the most use out of the unplanned comparisons above, but this is included here for completeness.
+
+For example, load the `InsectSprays` dataset:
+
+```{r}
+data("InsectSprays")
+
+summary(InsectSprays) ## This displays whether the dataset is balanced.
+```
+
+What if we only wanted to compare groups A and D? We could do that in base R, but the `multcomp` package (install if you need it) is a little more intuitive once you already have a fitted linear model from an omnibus ANOVA:
+
+```{r}
+# install.packages("multcomp") 
+
+library(multcomp) # activate the package
+
+## First do the global ANOVA using the linear model
+sprayANOVA <- lm(count ~ spray, data = InsectSprays)
+
+# Inspect the table, if you like
+anova(sprayANOVA)
+```
+
+```{r}
+## The planned comparison of just sprays A and D is done by making a new object:
+
+sprayPlanned <- glht(sprayANOVA, linfct = mcp(spray = c("A - D = 0")))
+
+## glht is a function for general linear hypotheses
+## linfct says which linear hypotheses are to be tested.
+
+#### In this case, we're testing the null hypothesis that sprays A and D are the same (that is, = 0)
+
+## Once that is done, the 95% CI and summary table are easy:
+
+confint(sprayPlanned)
+```
+
+The `Estimate` is the estimated difference between the two means and `lwr` and `upr` again refer to the bounds of the CI.\
+
+```{r}
+## For a different CI, specify the level (0.95 is the default)
+confint(sprayPlanned, level = 0.99)
+```
+
+```{r}
+## Here is the full results table if you wanted that
+summary(sprayPlanned)
+```
+
+That's all for now!

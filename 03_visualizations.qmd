@@ -1,0 +1,605 @@
+---
+title: "Visualizations"
+author:
+  - name: "Eric W. Dewar"
+    email: edewar@suffolk.edu
+format: html
+date: 2026-09-21
+editor: visual
+---
+
+# Communicating data clearly
+
+Graphics like tables and figures are an important aspect of communicating information because when they are well-designed, they make it easier for us to us to communicate the "sense" of data far better than with sentences alone.
+
+There are rules for making successful graphics. Some of these are best practices that make good use of the abilities our eyes and brain has, but others are conventions we observe depending on the kind of data that we are describing.
+
+R has a number of powerful tools for making publication-quality graphics. Many of them can be done with the `graphics` package that loads at startup in RStudio, but we can also use `ggplot2`, which is a `tidyverse` package that we have to activate when we want to use it.
+
+This tutorial won't include every possible type of graph, but it will introduce a few useful ones and set you up to explore others as we work with different types of data soon.\
+
+------------------------------------------------------------------------
+
+## Reminder: Variables and types of data
+
+The visualization you choose must be appropriate for the kind of data that you want to represent.
+
++-------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------+----------------------------+
+| [Type of variable]{.underline}                                                                              | [Level]{.underline}                                                             | [Example]{.underline}      |
++=============================================================================================================+=================================================================================+============================+
+| **Categorical**                                                                                             | **Nominal**—names only                                                          | names of species           |
++-------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------+----------------------------+
+| **Categorical**                                                                                             | **Ordinal**—there is a difference in magnitude, but not a real numerical one    | infant/juvenile/adult/aged |
++-------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------+----------------------------+
+| **Numerical**                                                                                               | **Interval**—measured on a scale with equal units, but without a 0 on the scale | temperature in °C or °F    |
++-------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------+----------------------------+
+| **Numerical**                                                                                               | **Ratio**—measurable on a scale with a "real" 0                                 | length, mass, counts, etc. |
+|                                                                                                             |                                                                                 |                            |
+| *Note*: Numerical data can either be **discrete** (whole numbers only) or **continuous** (any real number). |                                                                                 |                            |
++-------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------+----------------------------+
+
+Remember that the level of information represented by these variables [increases]{.underline} from nominal \< ordinal \< interval \< ratio. We can always convert our observations from high to low, but not the other way around. So, best practice when you're collecting your own data is to always try to gather them at as high a level as possible so that you can have the most statistical tools to analyze them later.\
+\
+
+------------------------------------------------------------------------
+
+## Plotting in base R vs. `ggplot2`
+
+There are two ways that people make plots in RStudio. Both will result in clean, publication-quality graphics, and there are times when one might be preferable, but we should always aim for clarity in data presentation above all.
+
+The base R functions are helpful, especially for quick plots. The functions in the package `ggplot2` (part of the `tidyverse` set) have a lot more presets and themes that are available if those work better for your data. Always, *always* choose the approach that will give you the plot that will be most helpful to the reader. Lots of extraneous shading or other non-data points might look cool on a slide, but our goal is always to convey the message of your data.
+
+```{r}
+# install this new package (run this function once, then comment out or delete)
+install.packages("patchwork") # used for making side-by-side plots
+```
+
+```{r}
+# load required packages
+# only needs to be run once per session, but it won't break anything if repeated
+
+library(tidyverse) # activates functions in ggplot2, forcats, and others to be used below
+library(patchwork)
+
+
+```
+
+The allure of `ggplot2` is that it uses a standard '**g**rammar of **g**raphics' to plot data. Every function includes: **data**, the **aesthetic** **mappings** between the data and and the plotting elements, and on the next line after a `+` one or more **geometric object layers** are added (using `geom`) on new lines to tell how to render each observation (link to [Grammar of Graphics book](https://ggplot2-book.org/getting-started.html#sec-basic-use "link to ggplot2 book")). The basic example that book uses makes a basic plot using the built-in `mpg` dataset in R.
+
+```{r}
+ggplot(mpg, aes(x = displ, y = hwy)) + 
+  geom_point()
+
+# using the mpg dataset
+# aes defines which variable in the dataset is x (engine displacement) and y (highway miles per gallon).
+# geom_point with empty parentheses means to make this point scatterplot with no aruments for additional features
+```
+
+::: callout-important
+In the aes argument, the first variable is x and the second variable is y [by default]{.underline}. This means that you can omit the x = and y = if you want.
+:::
+
+\
+This is a pretty simple plot because each observation is just a point (from `geom_point`). There are other layers that can get added, like for making lines or histograms. See the examples using the same data (leaving out the `x =` and `y =`)
+
+```{r}
+ggplot(mpg, aes(displ, hwy)) + 
+  geom_line()
+
+# this looks awful for these data, but here the observations are connected by lines
+```
+
+```{r}
+ggplot(mpg, aes(hwy)) + 
+  geom_histogram()
+
+# only defining an x axis here (highway miles per gallon)
+# Notice that the basic version brings up a note/suggestion to place an argument to avoid the gaps in the histogram.
+
+```
+
+We can also map colors to the data points by the group they belong to in the `aes` arguments. Back to the original scatter plot:
+
+```{r}
+ggplot(mpg, aes(displ, hwy, color = class)) + 
+  geom_point()
+
+# The UK spelling of 'colour' is also acceptable
+```
+
+For really big datasets, especially if an overall trend isn't clear, it would also work to `facet_wrap` these groups into sub-plots by vehicle class, or you can place plots side-by-side because the `patchwork` package is active.
+
+```{r}
+ggplot(mpg, aes(displ, hwy)) + 
+  geom_point() + 
+  facet_wrap(~class)
+```
+
+There are many possibilities for ways to modify these plots. Check the [Grammar of Graphics book](https://ggplot2-book.org/getting-started.html#sec-basic-use "link to ggplot2 book") or the [ggplot2 info pages](https://ggplot2.tidyverse.org/index.html "ggplot2 info pages"). We'll work with the basics here and will bring in others over the future tutorials. I encourage you to play with layers and options to see what works for conveying the messages of your data.\
+\
+
+------------------------------------------------------------------------
+
+## Categorical data
+
+### Making tables
+
+The first few examples will use my data set about the lengths of the skulls of mammalian carnivores and the bite force that they can generate. First we'll bring in the data as a **data frame**, which is a common data structure in R that we can think of as like a spreadsheet. In R, categorical variables need to be made into a data frame so that they can be counted.
+
+```{r}
+# bring in the data 
+sklbite <- read.csv("https://github.com/ericdewar/biostats/raw/refs/heads/master/SKL-bite.csv")
+```
+
+It's a good idea (but not required) to use the functions in the next chunk to inspect the data. The following code chunk will open another tab in the script window over this Quarto tab when it's run in RStudio. You can just navigate back to here. I like to keep the `View` tab open when I'm working with a dataset because it's a pretty clean way to summarize the data and variable/column names.
+
+```{r}
+View(sklbite) # optional: opens the data as a tab in the script pane 
+
+head(sklbite) # optional: shows the first few rows of the dataset below this chunk
+
+```
+
+If we wanted to know how many species were represented within each family, we could count them manually, but R can do it for us in a few steps. Once you get how the workflow is set up, this is *much* easier and more reliable than doing it by hand for large data sets.
+
+Note that the following code chunk will result in three small output panels showing the results when we run them in RStudio. If you render this document they will appear one after the other, with the last one calculated on top.
+
+```{r}
+familyTable <- table(sklbite$family) 
+# Makes a table object from the 'family' column of the data frame, listing the categories alphabetically
+
+familyTable <- sort(table(sklbite$family), decreasing = TRUE) 
+# Sorts the table object by frequency
+
+familyTable 
+# just reports back the sorted table in the console, listed in a row (panel 1)
+
+data.frame(Frequency = familyTable) 
+# makes this a vertical table (more usable; panel 2)
+
+data.frame(Frequency = addmargins(familyTable)) 
+# makes a vertical table with the total at the bottom if you want that (panel 3)
+```
+
+\
+
+------------------------------------------------------------------------
+
+### Bar/column plots
+
+Bar plots are used to **describe frequency distributions of samples of categorical data**. A frequency distribution is the number of times each value of a sample occurs in each category. Continuous data should be shown with histograms (more on them below).
+
+Bar plots should present the data sorted so the categories with the highest frequency goes first and less frequent ones come in order. That will happen automatically in base R if you used the `sort` function above when you made the table.
+
+```{r}
+## the base R way
+
+barplot(familyTable) #basic in panel 1
+
+## base R with more options in panel 2
+  # ylab sets the label for the Y axis
+  # las = 2 orients the labels horizontally 
+
+barplot(familyTable, ylab = "Frequency", las = 2, col = "firebrick")
+
+```
+
+```{r}
+## the ggplot2 way
+ggplot(data = sklbite, aes(family)) +
+  geom_bar()  
+
+# only the X axis is needed here; we are using the family variable. The Y axis is the counts in each category.
+# Notice that ggplot lists the columns alphabetically even though we sorted the table above. We have to undo that by wrapping the variable in the function fct_infreq (from the forcats package) to make the bars sorted by frequency.
+
+
+# with more options
+ggplot(data = sklbite, aes(fct_infreq(family))) + 
+  geom_bar(stat = "count", fill = "firebrick") +
+  labs(x = "Family", y = "Frequency") +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1))
+
+# theme_classic removes the default gray background
+```
+
+The `las` argument (Label of Axis Style) used above for the base R plot lets us orient the tick mark labels for better readability. The options are:
+
+> `las = 1`: Parallel to axis (default)\
+> `las = 2`: Horizontal\
+> `las = 3`: Perpendicular to axis\
+> `las = 4`: Vertical
+
+This is accomplished in `ggplot2` with the `angle` argument.
+
+Some of the labels can get cut off in the base R plot when viewed in the Quarto document. It won't always be a problem in the rendered document.
+
+Running that script in the console will make a plot appear in the Viewer tab. The margins can be set manually when needed and exported if you need (more later). [This website](https://r-graph-gallery.com/74-margin-and-oma-cheatsheet.html) elaborates a little on how to set the margins if you want to check it later on.\
+\
+
+------------------------------------------------------------------------
+
+## Numerical data
+
+### Histograms
+
+Histograms look like bar plots, but they are one way to show the **distribution of a single numerical variable across its observed range** in a sample. The "bars" of the plot are right up against each other (unlike the bar plot), implying that the bins for each part of the range are continuous with one another.
+
+We'll demonstrate making histograms using the carnivore bite force data set again.
+
+```{r}
+## the base R way
+
+# make a plot of the lengths of carnivore skulls in the sample
+# the $ indicates that we are plotting the length column of the dataset
+
+hist(sklbite$length, right = FALSE) #basic
+
+
+hist(sklbite$length, 
+     xlab = "Skull Length (cm)", ylab = "Frequency",
+     col = "violet",
+     main = "")
+
+# main = "" makes a blank legend
+
+
+# change the bin sizes
+hist(sklbite$length, right = FALSE,
+     xlab = "Skull Length (cm)", ylab = "Frequency",
+     xlim = c(0, 40),
+     col = "green4",
+     breaks = seq(5, 35, by = 2), # range 5-35 cm, bin sizes 2 cm each
+     main = "")
+
+
+```
+
+::: callout-note
+The `right = FALSE` indicates that the bins are left-bounded. This means if you had the data binned in 2 cm groups, then the bins would go from 0 to 2 and the next were 2 to 4, an observation of 1 would be included in the first bin but 2 would be in the next bin. You can decide how you want to define the borders of your bins in a way that describes your data in clearly.
+:::
+
+```{r}
+## the ggplot2 way
+ggplot(sklbite, aes(length)) +
+  geom_histogram() 
+#basic
+
+
+# You can specify the number of bins that you want 
+
+ggplot(sklbite, aes(length)) +
+  geom_histogram(color = "black", fill = "violet", bins = 6) +
+  labs(x = "Family", y = "Frequency")
+
+# or you can specify the fixed width of the bins you are dividing them into
+
+ggplot(sklbite, aes(length)) +
+  geom_histogram(color = "black", fill = "green4", binwidth = 2) +
+  labs(x = "Family", y = "Frequency") +
+  coord_cartesian(xlim = c(0, 40)) +
+  theme_classic()
+
+# theme_classic removes the default gray background
+
+
+```
+
+\
+
+------------------------------------------------------------------------
+
+### Box plots, strip charts, and violin plots
+
+Box plots (also called box-and-whisker plots) are also used to show the distribution of numerical variables, most often when comparing the variable's outcomes among different groups.
+
+Bar charts can be used to show similar data, but I think that box plots make the actual distribution of your data better. Here are the same data plotted side-by-side to compare. This data set shows the difference in premolar heights of spotted hyenas by sex. Notice that their means aren't that different (calculated here with `tapply`).
+
+```{r}
+# bring in dataset about tooth height and age of spotted hyenas, grouped by sex
+hyena <- read.csv(url("https://github.com/ericdewar/biostats/raw/refs/heads/master/hyena.csv"))
+
+tapply(hyena$P4_height, hyena$sex, mean) # calculate the mean by sex as the grouping variable
+```
+
+```{r}
+# Below each individual plot is made an object (value) to arrange them.
+
+# bar chart (without making a table first)
+p1 <- ggplot(hyena, aes(sex, y = P4_height)) +
+  stat_summary(fun = "mean", geom = "col", color = "black", fill = c("sienna", "dodgerblue")) +
+  coord_cartesian(ylim = c(0, 10)) +
+  labs(x = "Sex", y = "Height of fourth premolar (mm)") +
+  theme_classic()
+
+# box plot
+p2 <- ggplot(hyena, aes(sex, P4_height)) +
+  labs(x = "Sex", y = "") +
+  geom_boxplot(color = "black", fill = c("sienna", "dodgerblue")) +
+  coord_cartesian(ylim = c(0, 10)) +
+  theme_classic()
+
+p1 + p2   # this puts them side-by-side because the patchwork package is running
+
+```
+
+Notice what a typical boxplot looks like:
+
+- the box shows the **interquartile range**, or the middle 50% of the data.
+
+- the line in the box is the **median**, the 50% line of the data (***not*** the mean)
+
+- the whiskers depict the top and bottom 25% of the distribution
+
+- **outliers**, if present, would be open circles above or below the whiskers
+
+::: callout-important
+## Box plots show the data better
+
+For these data, the means are similar but that alone (as shown on the bar plot) does not tell the whole story of the data. The variance of the female sample (represented by the interquartile range) is much wider than than the male sample, and that would not be obvious from looking at the means alone.
+:::
+
+#### Making box plots
+
+```{r}
+## the base R way
+
+data("chickwts") # loads a built-in data set about the weights of chicks grown on different feed types
+
+# The argument in the parentheses is Y ~ X
+boxplot(chickwts$weight ~ chickwts$feed) #basic
+
+# or you can assign colors to groups manually
+boxplot(chickwts$weight ~ chickwts$feed, 
+        las = 2,
+        col = c("black", "gray15", "gray30", "gray45", "gray60", "gray75"),
+        xlab = "", ylab = "Weight (g)") 
+
+# The empty quotes leave the main X axis label blank. Otherwise it would use the variable name from the data frame.
+
+# or use the rainbow function to have assign the colors evenly across the spectrum
+boxplot(chickwts$weight ~ chickwts$feed, 
+        las = 2,
+        col = c(rainbow(6)),
+        xlab = "", ylab = "Weight (g)")
+
+```
+
+Notice the circles with the sunflower group. Those are the **outliers**, which are observations that are noticeably away from the rest of the data.
+
+```{r}
+## the ggplot way
+
+ggplot(chickwts, aes(feed, weight)) +
+  geom_boxplot()
+# basic
+
+ggplot(chickwts, aes(feed, weight)) +
+  geom_boxplot(fill = c("black", "gray15", "gray30", "gray45", "gray60", "gray75")) +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic()
+
+# or use the rainbow function to have assign the colors evenly across the spectrum
+ggplot(chickwts, aes(feed, weight)) +
+  geom_boxplot(fill = rainbow(6)) +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic()
+
+```
+
+#### Strip charts
+
+Strip charts are like box plots but points represent each point in the group. This is another great plot type because it actually shows all the data. The default in base R is a hollow square, which helps for seeing the overlap among observations.
+
+```{r}
+## using the built-in dataset chickwts again
+data("chickwts") 
+
+## the base R way
+
+stripchart(weight ~ feed, data = chickwts, 
+           method = "jitter", # this randomly places the points on the X axis
+           las = 2, 
+           vertical = TRUE)
+
+stripchart(weight ~ feed, data = chickwts, 
+           ylab = "Weight (g)", 
+           col = "firebrick", 
+           las = 2, 
+           method = "jitter",   
+           vertical = TRUE)
+```
+
+```{r}
+## the ggplot2 way
+
+ggplot(chickwts, aes(feed, weight)) +
+  geom_jitter()
+#basic
+
+# some color might make this better
+ggplot(chickwts, aes(feed, weight, color = feed)) +
+  geom_jitter() +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic() 
+
+# and you can tighten up the jitteriness of the points
+ggplot(chickwts, aes(feed, weight, color = feed)) +
+  geom_jitter(width=0.2) +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic() 
+
+# AND for repeatability, you can set the random number seed so that you get the same jitter distribution every time
+
+ggplot(chickwts, aes(feed, weight, color = feed)) +
+  geom_jitter(position = position_jitter(seed = 12, width = 0.2)) +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic() 
+
+```
+
+#### Violin plots
+
+Violin plots are like strip charts, in that they show the density of data in your sample. You would have to add a new package (`vioplot`) if you want to do it in base R, so I think that the ggplot way is better in this case.
+
+```{r}
+## the ggplot2 way
+
+ggplot(chickwts, aes(feed, weight)) +
+  geom_violin()
+#basic
+
+# with some color for groups
+ggplot(chickwts, aes(feed, weight, fill = feed)) +
+  geom_violin() +
+  labs(x = "Type of feed", y = "Weight (g)") +
+  theme_classic() 
+```
+
+------------------------------------------------------------------------
+
+### Scatter plots
+
+Scatter plots are used to show the relationship between two numerical variables. Note that you must have two numerical variables. For the box plots we had one numerical variable and one categorical (grouping) variable.
+
+::: callout-warning
+## Don't do this
+
+**Don't** use scatter plots to show the distribution of single variables. The plot that is produced doesn't mean anything.
+:::
+
+```{r}
+# plotting just one variable (chick weight) as a scatter plot
+plot(chickwts$weight) # no
+# don't do this
+```
+
+It *looks* like a scatter plot, but that 'index' isn't a variable. It's just the sequence of the observations in the dataset; see the results below and read the points off the previous graph starting from index = 1. *That axis doesn't mean anything.* If you had only one numerical variable and no grouping, then a histogram would be the preferred way to plot it.
+
+```{r}
+head(chickwts)
+```
+
+```{r}
+# this is what you actually want when you have one variable
+
+ggplot(chickwts, aes(weight)) +
+  geom_histogram(color = "black", fill = "yellow2", bins = 20) +
+  coord_cartesian(xlim = c(0, 450)) +
+  labs(x = "Weight (g)", y = "Frequency") +
+  theme_classic()
+
+```
+
+Now on to actually making scatter plots:
+
+```{r}
+## the base R way
+
+plot(sklbite$bite ~ sklbite$length) #basic 
+# The argument in the parentheses is Y ~ X
+
+plot(sklbite$bite ~ sklbite$length, 
+     las = 1, # axis label oriented to read
+     pch = 16, col = "firebrick", # solid red circle icon
+     cex = 1.5, # expand icon to 1.5x
+     bty = "l", # make the box around the data an "L" shape
+     xlab = "Skull length (cm)", ylab = "Bite force (N)")
+
+```
+
+The function `pch` means "plotting character" used for data points. There are a bunch of preset icons (0-25) that can be used.
+
+![](images/pch.png)
+
+You can also assign letters if you choose. There is more information in RStudio with `help(pch)` or many graphics-help websites (like [here](https://r-charts.com/base-r/pch-symbols/) and [here](https://r-graph-gallery.com/)).\
+
+```{r}
+## the ggplot2 way
+
+ggplot(sklbite, aes(x = length, y = bite)) +
+  geom_point() 
+#basic
+
+ggplot(sklbite, aes(x = length, y = bite)) +
+  geom_point(color = "firebrick", size = 3) +
+  labs(x = "Skull length (cm)", y = "Bite force (N)") +
+  theme_classic()
+
+# ggplot wins here because it can also color-code the points by family and make a legend
+
+ggplot(sklbite, aes(x = length, y = bite, color = family)) +
+  geom_point(size = 3) +
+  labs(x = "Skull length (cm)", y = "Bite force (N)") +
+  labs(color= "Family") +   # this renames the legend title 
+  theme_classic()
+
+```
+
+\
+
+------------------------------------------------------------------------
+
+### Line plots
+
+Line plots show the changes in a numerical variable over time.
+
+```{r}
+storms <- read_csv(url("https://github.com/ericdewar/biostats/raw/refs/heads/master/hurricanes.csv"))
+
+## the base R way
+
+plot(storms$Hurricanes ~ storms$Year, type="l") #basic
+
+plot(storms$Hurricanes ~ storms$Year, type="l", las = 1, col = "blue", ylab = "Named storms per year", xlab = "Year")
+
+```
+
+```{r}
+## the ggplot2 way
+
+ggplot(storms, aes(Year, Hurricanes)) +
+  geom_line()
+#basic
+
+ggplot(storms, aes(Year, Hurricanes)) +
+  geom_line(color = "darkblue") +
+  labs(x = "Year", y = "Number of named storms") +
+  theme_classic()
+
+# you can even add a trend line easily
+ggplot(storms, aes(Year, Hurricanes)) +
+  geom_line(color = "darkblue") +
+  labs(x = "Year", y = "Number of named storms") +
+  geom_smooth(se = FALSE, color = "red") +
+  theme_classic()
+
+# the 'loess' note just explains how the trend line was calculated
+```
+
+\
+
+------------------------------------------------------------------------
+
+## Exporting plots to other applications
+
+Quarto documents look great, but sometimes you just need to get your plots into a paper or poster. You can use the code from a quarto doc just by copy/pasting it to the console, which will make your plot appear in the **Plots** pane.
+
+From there, choose **Export \> Save as Image...** and a dialog box will open for you to adjust the size, choose the output format, specify where to save it, etc.
+
+::: callout-tip
+JPG is a good all-purpose "bitmap" format but it gets jagged if you increase its size for a poster because the image is saved as pixels.
+
+EPS is a "vector" graphical format, meaning that it's a bunch of graphic equations that are scalable when they are zoomed. I prefer this when I am using Adobe Illustrator or Photoshop.
+:::
+
+------------------------------------------------------------------------
+
+## Links to other resources
+
+[ggplot2 cheat sheet](https://rstudio.github.io/cheatsheets/html/data-visualization.html)\
+See lots of additional settings and features here.
+
+[R graph gallery](https://r-graph-gallery.com/)
+
+[r-charts.com](https://r-charts.com/)

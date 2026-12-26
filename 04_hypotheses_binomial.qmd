@@ -1,0 +1,133 @@
+---
+title: "hypotheses - binomial"
+author: "Eric W. Dewar"
+date: 2026-09-01
+format: html
+editor: visual
+---
+
+# Hypothesis testing and the binomial distribution
+
+## Working with observed binomial data in R
+
+The hand calculation for working with binomial data is a bit of a chore, but the good news is that there is an easy way to calculate the probability of a single event.
+
+### Calculating the binomial probability of a single event
+
+A previous biostats class had 39 people enrolled in it, and among them, 34 students had brown eyes, so Pr\[brown\] = 0.872. If I chose students at random from that group (in groups of 5), what would be the probability of randomly selecting 3 brown-eyed people?
+
+The function `dbinom` will calculate the single-event probabilty of one outcome from such a trial, with
+
+- **3** brown-eyed people found
+
+- when we select in groups of **5** and
+
+- the overall probability of the event (of a "hit") is **87.2%**.
+
+```{r}
+dbinom(3, size = 5, prob = 0.872)
+```
+
+We can use the addition rule to calculate the occurrence of multiple events too. What is the probability of getting 3 or more hits in groups of 5?
+
+This is **Pr\[3 or more\] = Pr\[3\] + Pr\[4\] + Pr\[5\]**
+
+```{r}
+pr3 <- dbinom(3, size = 5, prob = 0.872)
+pr4 <- dbinom(4, size = 5, prob = 0.872) 
+pr5 <- dbinom(5, size = 5, prob = 0.872) 
+
+# then sum all these probabilities
+pr3 + pr4 + pr5
+```
+
+Or you could use this:
+
+```{r}
+# calculate the number of hits from 3 to 5 and make into an object
+xsuccesses <- 3:5
+
+# do each calculation
+probx <- dbinom(xsuccesses, size = 5, prob = 0.872)
+
+# generate a table from those two values
+probTable <- data.frame(xsuccesses, probx)
+
+# display the table
+probTable
+```
+
+###  Hypothesis testing with the binomial distribution (general format)
+
+```{r}
+# calculate the number of hits from 0 to 10
+xsuccesses <- 0:10
+
+# do each calculation, assume that Pr[X] = 0.28
+probx <- dbinom(xsuccesses, size = 50, prob = 0.28)
+
+probx # optional: report the outcomes to see
+```
+
+```{r}
+# make a table from those two values
+probTable <- data.frame(xsuccesses, probx)
+
+# display the table
+probTable
+```
+
+```{r}
+# Use this function to sum up those probabilities
+sum(probx)
+```
+
+```{r}
+# OR to do the one-tailed test in one step without making the table, use the actual binomial test
+binom.test(10, n = 50, p = 0.28, alternative = "less")
+```
+
+### Example from a spreadsheet
+
+```{r}
+# bring in the survey data
+drinks <- read.csv(url("https://github.com/ericdewar/biostats/raw/refs/heads/master/drinks.csv"))
+
+# count the number of coffee drinkers
+nullTable <- table(drinks, dnn = "coffee")/length(drinks)
+
+# make this value in the data frame format 
+data.frame(nullTable)
+
+# calculate the probability of coffee drinkers
+prCoffee <- (sum(drinks$response == "coffee"))/(length(drinks$response))
+
+# calculate the single probability of getting exactly 2 coffee drinkers out of 4
+dbinom(2, size = 4, prob = prCoffee)
+```
+
+```{r}
+# From the coffee data, test to see if having 8 coffee drinkers out of 10 is significantly different than what would be expected
+binom.test(8, n = 10, p = prCoffee, alternative = "greater")
+```
+
+## Sampling distribution (or confidence interval \[CI\]) of the proportion
+
+There is an add-on package called "binom" that will bring in more functions than what is in base R. If you didn't add it from the yellow menu flag when you opened this document for the first time, the following line only needs to be run once:
+
+```{r}
+## Run this just once to install then comment out
+install.packages("binom", dependencies = TRUE) 
+```
+
+Load the `binom` package each session that you want to use it:
+
+```{r}
+library(binom)
+
+# calculate the 95% CI
+binom.confint(29, 50, method = "ac")
+
+# or see all the 95% CIs:
+binom.confint(10, 50)
+```

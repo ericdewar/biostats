@@ -1,0 +1,238 @@
+---
+title: "Table and plot tools"
+format: html
+editor: visual
+---
+
+## Working with large datasets
+
+### Some table tricks
+
+We often want to label particularly noteworthy observations on a dataset, but for very large datasets it can get complicated. Let's reopen the built-in dataset `msleep` which is like the one we used for the last test.
+
+```{r}
+library(tidyverse)
+data(msleep) # load dataset
+force(msleep) # makes a built-in dataset an active dataframe and reports the head below
+```
+
+I think that the "tibble" that gets reported in the console is better than what appears in this quarto output but we can try those `gt` and `gtsummary` packages to try to get decent-looking tables and summary statistics.
+
+```{r}
+#install.packages(gt)
+#install.packages(gtsummary)
+
+library(gt)
+library(gtsummary)
+
+sleep_table <- msleep %>% 
+  gt()  # make the table an object
+
+sleep_table # report it
+```
+
+This table can be viewed better using that first gray icon in the quarto output block. Notice the three little gray icons:
+
+- Open in new window (pops it out in a viewer)
+
+- Expand or collapse output (gets the output out of the way but keeps in script)
+
+- Clear output (sweeps it out)
+
+We can use `dplyr` to rename some of the column headings/variable names.
+
+```{r}
+library(dplyr)
+
+# rename the column headings with dplyr (format: new name = old name)
+msleep <- msleep %>% 
+  rename(
+    Name = name,
+    Genus = genus,
+    Diet = vore,
+    Order = order,
+    Status = conservation
+  )
+
+```
+
+We can make a table where we omit the lines with NA for `brainwt` (or leave the parentheses empty to omit any entry with NA in the whole dataset).
+
+```{r}
+
+sleep_table_2 <- msleep %>% 
+  drop_na(brainwt) %>%  # remove entries with NAs for brainwt
+  gt() %>%              # make the table an object
+  tab_header(title = md("**Sleep durations** in living mammals"),
+             subtitle = md("Data from Savage and West PNAS (2007)"))
+
+sleep_table_2 # report it
+```
+
+Or we can summarize the sleep rates by higher grouping (in this case, the taxonomic order the species belong to).
+
+```{r}
+sm_sleep <- msleep %>% 
+  select(Order, sleep_total, Status)
+
+tbl_summary(sm_sleep)
+```
+
+This package is nice for viewing them in the script, but if we want to put this dataset out to a CSV file, we need to do the opposite of `read.csv`. This is helpful if we have a data frame downloaded straight into R but we want the raw data or new columns that we'd built or renamed.
+
+```{r}
+
+# set the working directory (this path is for my computer)
+setwd("~/Library/CloudStorage/Dropbox/Classes/Bio 273 F26/new package scripts")
+# can be done from the menu Session > Set Working Directory > Choose Directory...
+# can ALSO be done from the Files pane using the gear icon
+
+# your dataset can be written to a CSV file
+write.table(msleep, 
+            file = "msleep.csv", 
+            sep = ",",  # sets it as comma-delimited
+            row.names = TRUE, col.names = TRUE)
+
+# or use writexl to put for Excel (tab-delimited) spreadsheets
+# install.packages("writexl")
+library(writexl)
+write_xlsx(msleep, "sleep_dataset.xlsx")
+
+```
+
+```{r}
+# put out the table for printing
+# the file gets saved to the working directory
+
+sleep_table %>% 
+  gtsave("tab_1.html") # HTML format
+
+sleep_table_2 %>% 
+  gtsave("tab_2.docx") # Word format
+```
+
+## 
+
+------------------------------------------------------------------------
+
+## Some plot labeling techniques
+
+Anyway, to the plot. We can plot the brain weight by body weight this way.
+
+```{r}
+library(ggplot2)
+
+# subset and '!is.na' lets us omit the entries for brain weight that are NA 
+mammals <- subset(msleep, !is.na(brainwt)) 
+
+ggplot(mammals, aes(bodywt, brainwt, label = Name)) +
+  geom_point() +
+  geom_text() + 
+  theme_classic()
+```
+
+Yikes! That plot is really bad—the data are highly skewed/non-normal and the words all overlap. We can set the scale in ggplot without transforming the dataset.
+
+```{r}
+library(rstatix)
+# which output do you like better?
+  shapiro.test(mammals$bodywt)    # base R
+  shapiro_test(mammals$brainwt)   # rstatix
+```
+
+```{r}
+
+ggplot(mammals, aes(bodywt, brainwt, label = Name)) +
+  geom_point(shape = 1, color = "blue") +  # makes blue open-circle symbols
+  geom_text() +
+  scale_x_log10() + scale_y_log10() +  # new argument for log-log plot
+  theme_classic()
+```
+
+The data look more normal but it's still hard to read. The package `ggrepel` pushes labels away from one another, but it omits a lot of labels too. You might get a warning from R with a lot of overlaps.
+
+```{r}
+# install.packages("ggrepel")
+
+library(ggrepel)
+
+ggplot(mammals, aes(bodywt, brainwt, label = Name)) +
+  geom_point(shape = 1, color = "blue") +  # makes open circle symbols
+  geom_text_repel() +  # new argument
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Body weight (log kg)", y = "Brain mass (log kg)") +
+  theme_classic()
+```
+
+We can make another layer that only prints and labels a subset of the points.
+
+```{r}
+highlight <- subset(mammals, Name %in% c("Human", "Chimpanzee", "Cow", "Domestic cat", "African elephant", "Little brown bat"))
+
+ggplot(mammals, aes(bodywt, brainwt)) +
+  geom_point(shape = 1, color = "gray60") +  # makes gray open circle symbols
+  geom_point(data = highlight, color = "red") +
+  geom_text_repel(data = highlight, aes(label = Name), 
+                  box.padding = 0.5, max.overlaps = Inf, seed = 42) +  # new argument
+  scale_x_log10() + scale_y_log10() +
+  labs(x = "Body weight (log kg)", y = "Brain mass (log kg)") +
+  theme_classic()
+```
+
+------------------------------------------------------------------------
+
+## Ridgeline plots
+
+We have used stacked histograms to compare groups using `lattice`.
+
+```{r}
+library(lattice) 
+
+# only include orders with > 10 observations
+
+mammals_diverse <- mammals %>%
+  group_by(Order) %>%
+  filter(n() >= 5) %>%
+  ungroup()
+
+histogram( ~ bodywt | Order, data = mammals_diverse,
+           layout = c(1,5), 
+           col = "dodgerblue", 
+           xlab = "Body mass (kg)",
+           breaks = seq(0, 700, by = 20))
+```
+
+A ridgeline plot can also be an attractive way to demonstrate the distributions as separate and overlapping density plots.
+
+```{r}
+library(ggridges)
+library(ggplot2)
+library(viridis)
+library(viridisLite)
+library(hrbrthemes)
+
+ggplot(mammals_diverse, aes(x = brainwt, y = Order, fill = after_stat(x))) +
+  geom_density_ridges_gradient(scale = 3, rel_min_height = 0.01) +
+  scale_fill_viridis(name = "brainwt", option = "H") +  # can use A through H
+  theme_ipsum() +
+  theme(
+    legend.position="none",
+    panel.spacing = unit(0.1, "lines"),
+    strip.text.x = element_text(size = 8)
+  )
+
+```
+
+Or group them by diet:
+
+```{r}
+ggplot(mammals_diverse, aes(x = brainwt, y = Diet, fill = after_stat(x))) +
+  geom_density_ridges_gradient(scale = 3, rel_min_height = 0.01) +
+  scale_fill_viridis(name = "brainwt", option = "C") +
+  theme_ipsum() +
+  theme(
+    legend.position="none",
+    panel.spacing = unit(0.1, "lines"),
+    strip.text.x = element_text(size = 8)
+  )
+```
